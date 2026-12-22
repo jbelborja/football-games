@@ -1,29 +1,34 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Match, StandingsTeamEntry, JornadaDate, MatchDetailEvent, HighlightVideo, Jornada, FormMatch } from '../types/football';
 import { getJornadaForMatch, getCurrentJornada, getJornadaByNumber, toYYYYMMDD, LALIGA_JORNADAS } from './jornadas';
 
 const BASE_URL = 'https://site.api.espn.com';
-const PROXY_URL = '/api/espn';
 
-// Use direct ESPN API in production, fallback to Vite proxy in local dev if needed
-async function fetchWithFallback(endpoint: string) {
-  // 1. Try direct ESPN endpoint (no custom headers to prevent CORS preflight issues)
+async function saveCache(key: string, value: unknown): Promise<void> {
   try {
-    const res = await fetch(`${BASE_URL}${endpoint}`);
-    if (res.ok) {
-      return await res.json();
-    }
+    await AsyncStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // If direct failed (e.g. CORS on dev server), try Vite proxy
-    try {
-      const res = await fetch(`${PROXY_URL}${endpoint}`);
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fall through to error
-    }
+    // ignore storage errors
   }
-  throw new Error(`Failed to fetch ${endpoint}`);
+}
+
+async function readCache<T>(key: string): Promise<T | null> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+// Fetch directly from ESPN API (no custom headers to prevent CORS preflight issues on web)
+async function fetchFromEspn(endpoint: string) {
+  const res = await fetch(`${BASE_URL}${endpoint}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch ${endpoint} (HTTP ${res.status})`);
+  }
+  return await res.json();
 }
 
 // Robust score string parser (ESPN returns string in scoreboards and object in team schedules)
@@ -213,7 +218,7 @@ export async function fetchMatches(specificDate?: string): Promise<MatchesRespon
 
     if (specificDate) {
       // 1. Fetch specific single date (ESPN accepts ?dates=YYYYMMDD)
-      const data = await fetchWithFallback(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${specificDate}`);
+      const data = await fetchFromEspn(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${specificDate}`);
       allRawEvents = data.events || [];
 
       if (Array.isArray(data.leagues?.[0]?.calendar)) {
@@ -230,7 +235,7 @@ export async function fetchMatches(specificDate?: string): Promise<MatchesRespon
       // 2. Default Main View:
       // ESPN soccer scoreboard returns HTTP 400 if arbitrary date ranges (YYYYMMDD-YYYYMMDD) are passed.
       // So we first fetch the base scoreboard (which returns today's games + the complete season calendar).
-      const baseData = await fetchWithFallback('/apis/site/v2/sports/soccer/esp.1/scoreboard');
+      const baseData = await fetchFromEspn('/apis/site/v2/sports/soccer/esp.1/scoreboard');
       if (Array.isArray(baseData.events)) {
         allRawEvents.push(...baseData.events);
       }
@@ -264,7 +269,7 @@ export async function fetchMatches(specificDate?: string): Promise<MatchesRespon
       // Fetch nearby dates in parallel using reliable single-date endpoints
       if (targetDates.length > 0) {
         const dateResults = await Promise.allSettled(
-          targetDates.map(d => fetchWithFallback(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${d}`))
+          targetDates.map(d => fetchFromEspn(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${d}`))
         );
 
         dateResults.forEach(res => {
@@ -300,31 +305,22 @@ export async function fetchMatches(specificDate?: string): Promise<MatchesRespon
       lastUpdated: new Date()
     };
 
-    // Save to localStorage cache
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify({
-        ...result,
-        lastUpdated: result.lastUpdated.toISOString()
-      }));
-    } catch {
-      // ignore storage quota errors
-    }
+    // Save to AsyncStorage cache
+    await saveCache(cacheKey, {
+      ...result,
+      lastUpdated: result.lastUpdated.toISOString()
+    });
 
     return result;
   } catch (error) {
-    console.warn('Network fetch failed, checking localStorage cache...', error);
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        return {
-          ...parsed,
-          lastUpdated: new Date(parsed.lastUpdated),
-          fromCache: true
-        };
-      } catch {
-        // ignore parse error
-      }
+    console.warn('Network fetch failed, checking local cache...', error);
+    const parsed = await readCache<{ matches: Match[]; calendar: JornadaDate[]; lastUpdated: string }>(cacheKey);
+    if (parsed) {
+      return {
+        ...parsed,
+        lastUpdated: new Date(parsed.lastUpdated),
+        fromCache: true
+      };
     }
     throw error;
   }
@@ -355,7 +351,7 @@ export async function fetchMatchesForJornada(jornada: Jornada): Promise<Match[]>
     }
 
     const dateResults = await Promise.allSettled(
-      fetchDates.map(d => fetchWithFallback(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${d}`))
+      fetchDates.map(d => fetchFromEspn(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${d}`))
     );
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -404,26 +400,17 @@ export async function fetchMatchesForJornada(jornada: Jornada): Promise<Match[]>
 
     validJornadaMatches.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify({
-        matches: validJornadaMatches,
-        lastUpdated: new Date().toISOString()
-      }));
-    } catch {
-      // ignore
-    }
+    await saveCache(cacheKey, {
+      matches: validJornadaMatches,
+      lastUpdated: new Date().toISOString()
+    });
 
     return validJornadaMatches;
   } catch (error) {
     console.warn(`Failed to fetch matches for Jornada ${jornada.number}, checking cache...`, error);
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        return parsed.matches || [];
-      } catch {
-        // ignore
-      }
+    const parsed = await readCache<{ matches: Match[] }>(cacheKey);
+    if (parsed?.matches) {
+      return parsed.matches;
     }
     throw error;
   }
@@ -439,8 +426,8 @@ export async function fetchMatchesForTeam(teamId: string): Promise<Match[]> {
     // ESPN divide el calendario de un club en partidos jugados y fixtures futuros (?fixture=true).
     // Descargamos ambos en paralelo para abarcar las 38 jornadas completas del club.
     const [pastResult, futureResult] = await Promise.allSettled([
-      fetchWithFallback(`/apis/site/v2/sports/soccer/esp.1/teams/${teamId}/schedule`),
-      fetchWithFallback(`/apis/site/v2/sports/soccer/esp.1/teams/${teamId}/schedule?fixture=true`)
+      fetchFromEspn(`/apis/site/v2/sports/soccer/esp.1/teams/${teamId}/schedule`),
+      fetchFromEspn(`/apis/site/v2/sports/soccer/esp.1/teams/${teamId}/schedule?fixture=true`)
     ]);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -469,37 +456,27 @@ export async function fetchMatchesForTeam(teamId: string): Promise<Match[]> {
 
     matches.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify({
-        matches,
-        lastUpdated: new Date().toISOString()
-      }));
-    } catch {
-      // ignore
-    }
+    await saveCache(cacheKey, {
+      matches,
+      lastUpdated: new Date().toISOString()
+    });
 
     return matches;
   } catch (error) {
     console.warn(`Failed to fetch matches for team ${teamId}, checking cache...`, error);
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        const cachedMatches: Match[] = (parsed.matches || []).map((m: any) => ({
-          ...m,
-          homeTeam: {
-            ...m.homeTeam,
-            score: parseScore(m.homeTeam?.score)
-          },
-          awayTeam: {
-            ...m.awayTeam,
-            score: parseScore(m.awayTeam?.score)
-          }
-        }));
-        return cachedMatches;
-      } catch {
-        // ignore
-      }
+    const parsed = await readCache<{ matches: Match[] }>(cacheKey);
+    if (parsed?.matches) {
+      return parsed.matches.map((m: any) => ({
+        ...m,
+        homeTeam: {
+          ...m.homeTeam,
+          score: parseScore(m.homeTeam?.score)
+        },
+        awayTeam: {
+          ...m.awayTeam,
+          score: parseScore(m.awayTeam?.score)
+        }
+      }));
     }
     return [];
   }
@@ -523,7 +500,7 @@ async function calculateTeamForms(): Promise<Map<string, FormMatch[]>> {
 
   try {
     const results = await Promise.allSettled(
-      recentDates.map(d => fetchWithFallback(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${d}`))
+      recentDates.map(d => fetchFromEspn(`/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${d}`))
     );
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -592,7 +569,7 @@ export async function fetchStandings(): Promise<{ standings: StandingsTeamEntry[
 
   try {
     const [data, teamForms] = await Promise.all([
-      fetchWithFallback('/apis/v2/sports/soccer/esp.1/standings'),
+      fetchFromEspn('/apis/v2/sports/soccer/esp.1/standings'),
       calculateTeamForms().catch(() => new Map<string, FormMatch[]>())
     ]);
 
@@ -643,30 +620,21 @@ export async function fetchStandings(): Promise<{ standings: StandingsTeamEntry[
       lastUpdated: new Date()
     };
 
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify({
-        ...result,
-        lastUpdated: result.lastUpdated.toISOString()
-      }));
-    } catch {
-      // ignore
-    }
+    await saveCache(cacheKey, {
+      ...result,
+      lastUpdated: result.lastUpdated.toISOString()
+    });
 
     return result;
   } catch (error) {
     console.warn('Network standings fetch failed, checking cache...', error);
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        return {
-          ...parsed,
-          lastUpdated: new Date(parsed.lastUpdated),
-          fromCache: true
-        };
-      } catch {
-        // ignore
-      }
+    const parsed = await readCache<{ standings: StandingsTeamEntry[]; lastUpdated: string }>(cacheKey);
+    if (parsed) {
+      return {
+        ...parsed,
+        lastUpdated: new Date(parsed.lastUpdated),
+        fromCache: true
+      };
     }
     throw error;
   }

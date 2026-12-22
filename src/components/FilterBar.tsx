@@ -1,5 +1,21 @@
-import React, { useRef, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, X, Shield, CalendarDays } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  FlatList,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+import {
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Shield,
+  X,
+} from 'lucide-react-native';
 import { Jornada, Team, TeamResultFilter } from '../types/football';
 
 interface FilterBarProps {
@@ -40,27 +56,19 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   currentJornadaNumber,
   recentCount,
   upcomingCount,
-  totalMatchesCount
+  totalMatchesCount,
 }) => {
-  const activePillRef = useRef<HTMLButtonElement | null>(null);
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-
-  // Auto-scroll the active jornada pill into view
-  useEffect(() => {
-    if (activePillRef.current) {
-      activePillRef.current.scrollIntoView({
-        behavior: 'smooth',
-        inline: 'center',
-        block: 'nearest'
-      });
-    }
-  }, [selectedJornadaNumber]);
+  const [teamPickerOpen, setTeamPickerOpen] = useState(false);
+  const [jornadaPickerOpen, setJornadaPickerOpen] = useState(false);
 
   const hasActiveFilters =
     selectedTeamId !== null ||
     teamResultFilter !== null ||
     (selectedJornadaNumber !== null && selectedJornadaNumber !== currentJornadaNumber);
 
+  const selectedTeam = selectedTeamId
+    ? teams.find((t) => t.id === selectedTeamId)
+    : null;
   const selectedJornada = selectedJornadaNumber
     ? jornadas.find((j) => j.number === selectedJornadaNumber)
     : null;
@@ -82,260 +90,385 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   };
 
   return (
-    <div className="space-y-3 mb-5">
+    <View className="gap-3 mb-5">
       {/* Top Bar: Sub-Tabs & Filter Reset */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Match State Sub-Tabs */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-900/80 rounded-xl border border-slate-800/80">
-          <button
-            onClick={() => onSubTabChange('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              matchSubTab === 'all'
-                ? 'bg-slate-800 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <View className="flex-row items-center gap-1 p-1 bg-slate-900/80 rounded-xl border border-slate-800/80">
+          <Pressable
+            onPress={() => onSubTabChange('all')}
+            className={`px-3 py-1.5 rounded-lg ${
+              matchSubTab === 'all' ? 'bg-slate-800' : 'bg-transparent'
             }`}
           >
-            Todos ({totalMatchesCount})
-          </button>
+            <Text
+              className={`text-xs font-semibold ${
+                matchSubTab === 'all' ? 'text-white' : 'text-slate-400'
+              }`}
+            >
+              Todos ({totalMatchesCount})
+            </Text>
+          </Pressable>
 
-          <button
-            onClick={() => onSubTabChange('recent')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-              matchSubTab === 'recent'
-                ? 'bg-slate-800 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+          <Pressable
+            onPress={() => onSubTabChange('recent')}
+            className={`px-3 py-1.5 rounded-lg flex-row items-center gap-1.5 ${
+              matchSubTab === 'recent' ? 'bg-slate-800' : 'bg-transparent'
             }`}
           >
-            <span>Recién Jugados</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-400 font-bold">
-              {recentCount}
-            </span>
-          </button>
+            <Text
+              className={`text-xs font-semibold ${
+                matchSubTab === 'recent' ? 'text-white' : 'text-slate-400'
+              }`}
+            >
+              Recién Jugados
+            </Text>
+            <View className="px-1.5 py-0.5 rounded-full bg-emerald-500/20">
+              <Text className="text-[10px] font-bold text-emerald-400">{recentCount}</Text>
+            </View>
+          </Pressable>
 
-          <button
-            onClick={() => onSubTabChange('upcoming')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-              matchSubTab === 'upcoming'
-                ? 'bg-slate-800 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+          <Pressable
+            onPress={() => onSubTabChange('upcoming')}
+            className={`px-3 py-1.5 rounded-lg flex-row items-center gap-1.5 ${
+              matchSubTab === 'upcoming' ? 'bg-slate-800' : 'bg-transparent'
             }`}
           >
-            <span>Próximos</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-blue-500/20 text-blue-400 font-bold">
-              {upcomingCount}
-            </span>
-          </button>
-        </div>
+            <Text
+              className={`text-xs font-semibold ${
+                matchSubTab === 'upcoming' ? 'text-white' : 'text-slate-400'
+              }`}
+            >
+              Próximos
+            </Text>
+            <View className="px-1.5 py-0.5 rounded-full bg-blue-500/20">
+              <Text className="text-[10px] font-bold text-blue-400">{upcomingCount}</Text>
+            </View>
+          </Pressable>
+        </View>
 
-        {/* Clear Filters Button */}
         {hasActiveFilters && (
-          <button
-            onClick={() => {
+          <Pressable
+            onPress={() => {
               onSelectTeam(null);
               if (onSelectTeamResultFilter) onSelectTeamResultFilter(null);
               onSelectJornada(currentJornadaNumber);
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-xs font-medium flex items-center gap-1 border border-rose-500/20 transition-colors"
+            className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 flex-row items-center gap-1 active:bg-rose-500/20"
           >
-            <X className="w-3.5 h-3.5" />
-            <span>Restablecer filtros</span>
-          </button>
+            <X size={13} color="#fb7185" />
+            <Text className="text-xs font-medium text-rose-400">Restablecer</Text>
+          </Pressable>
         )}
-      </div>
+      </View>
 
-      {/* Main Selectors Row: Team Dropdown + Jornada Stepper / Dropdown */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        {/* Team Selector Dropdown */}
-        <div className="relative min-w-[210px] sm:w-[240px]">
-          <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-            <Shield className="w-3.5 h-3.5" />
-          </div>
-          <select
-            value={selectedTeamId || ''}
-            onChange={(e) => onSelectTeam(e.target.value ? e.target.value : null)}
-            aria-label="Filtrar por equipo"
-            className="w-full appearance-none pl-9 pr-8 py-2 bg-slate-900/90 border border-slate-800 rounded-xl text-xs font-medium text-slate-200 focus:outline-none focus:border-rose-500 transition-colors cursor-pointer"
-          >
-            <option value="">Todos los equipos</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.displayName}
-              </option>
-            ))}
-          </select>
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-[10px]">
-            ▼
-          </div>
-        </div>
+      {/* Main Selectors Row: Team Picker + Jornada Stepper / Picker */}
+      <View className="flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        {/* Team Selector Button */}
+        <Pressable
+          onPress={() => setTeamPickerOpen(true)}
+          className="sm:w-[240px] flex-row items-center justify-between px-3 py-2.5 bg-slate-900/90 border border-slate-800 rounded-xl active:bg-slate-800"
+        >
+          <View className="flex-row items-center gap-2 flex-1">
+            <Shield size={14} color="#94a3b8" />
+            <Text className="text-xs font-medium text-slate-200 flex-1" numberOfLines={1}>
+              {selectedTeam ? selectedTeam.displayName : 'Todos los equipos'}
+            </Text>
+          </View>
+          <ChevronDown size={14} color="#94a3b8" />
+        </Pressable>
 
-        {/* Jornada Stepper & Dropdown Selector */}
-        <div className="flex items-center gap-1 p-1 bg-slate-900/90 border border-slate-800 rounded-xl flex-1 min-w-0">
-          {/* Previous Jornada Button */}
-          <button
-            type="button"
-            onClick={handlePrevJornada}
+        {/* Jornada Stepper & Picker */}
+        <View className="flex-row items-center gap-1 p-1 bg-slate-900/90 border border-slate-800 rounded-xl flex-1">
+          <Pressable
+            onPress={handlePrevJornada}
             disabled={selectedJornadaNumber === 1}
-            title="Jornada anterior"
-            aria-label="Jornada anterior"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 disabled:cursor-not-allowed transition-colors flex-shrink-0"
+            className={`p-2 rounded-lg ${
+              selectedJornadaNumber === 1 ? 'opacity-30' : 'active:bg-slate-800'
+            }`}
           >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
+            <ChevronLeft size={16} color="#94a3b8" />
+          </Pressable>
 
-          {/* Central Jornada Dropdown Picker */}
-          <div className="relative flex-1 min-w-0">
-            <div className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-rose-500 flex items-center">
-              <CalendarDays className="w-3.5 h-3.5" />
-            </div>
-            <select
-              value={selectedJornadaNumber === null ? 'all' : selectedJornadaNumber}
-              onChange={(e) => {
-                const val = e.target.value;
-                onSelectJornada(val === 'all' ? null : Number(val));
-              }}
-              aria-label="Seleccionar jornada"
-              className="w-full appearance-none pl-8 pr-7 py-1.5 bg-slate-800/70 hover:bg-slate-800 text-slate-100 rounded-lg text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-rose-500 transition-colors cursor-pointer truncate"
-            >
-              <option value="all" className="bg-slate-900 text-slate-200">
-                Todas las jornadas (Temporada completa)
-              </option>
-              {jornadas.map((j) => (
-                <option key={j.number} value={j.number} className="bg-slate-900 text-slate-200">
-                  {j.label} — {j.dateRange} {j.number === currentJornadaNumber ? '★ (Actual)' : ''}
-                </option>
-              ))}
-            </select>
-            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-[10px]">
-              ▼
-            </div>
-          </div>
+          <Pressable
+            onPress={() => setJornadaPickerOpen(true)}
+            className="flex-1 flex-row items-center justify-between px-2.5 py-1.5 bg-slate-800/70 rounded-lg active:bg-slate-800"
+          >
+            <View className="flex-row items-center gap-2 flex-1">
+              <CalendarDays size={14} color="#f43f5e" />
+              <Text className="text-xs font-semibold text-slate-100 flex-1" numberOfLines={1}>
+                {selectedJornada
+                  ? `${selectedJornada.label} — ${selectedJornada.dateRange}${
+                      selectedJornada.number === currentJornadaNumber ? ' ★' : ''
+                    }`
+                  : 'Todas las jornadas (Temporada)'}
+              </Text>
+            </View>
+            <ChevronDown size={14} color="#94a3b8" />
+          </Pressable>
 
-          {/* Current Jornada Badge Indicator */}
           {selectedJornada?.number === currentJornadaNumber && (
-            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30 flex-shrink-0">
-              Actual
-            </span>
+            <View className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/30">
+              <Text className="text-[10px] font-bold text-rose-300">Actual</Text>
+            </View>
           )}
 
-          {/* Next Jornada Button */}
-          <button
-            type="button"
-            onClick={handleNextJornada}
+          <Pressable
+            onPress={handleNextJornada}
             disabled={selectedJornadaNumber === 38}
-            title="Jornada siguiente"
-            aria-label="Jornada siguiente"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 disabled:cursor-not-allowed transition-colors flex-shrink-0"
+            className={`p-2 rounded-lg ${
+              selectedJornadaNumber === 38 ? 'opacity-30' : 'active:bg-slate-800'
+            }`}
           >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+            <ChevronRight size={16} color="#94a3b8" />
+          </Pressable>
+        </View>
+      </View>
 
       {/* Team Result Sub-Filter: Todos / Victorias (G) / Empates (E) / Derrotas (L) */}
       {selectedTeamId && onSelectTeamResultFilter && (
-        <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-900/90 rounded-xl border border-slate-800 text-xs animate-fadeIn">
-          <span className="text-[11px] text-slate-400 font-semibold px-1.5 flex-shrink-0">
-            Filtrar partidos:
-          </span>
+        <View className="flex-row flex-wrap items-center gap-1.5 p-2 bg-slate-900/90 rounded-xl border border-slate-800">
+          <Text className="text-[11px] text-slate-400 font-semibold px-1">
+            Filtrar:
+          </Text>
 
-          <button
-            onClick={() => onSelectTeamResultFilter(null)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+          <Pressable
+            onPress={() => onSelectTeamResultFilter(null)}
+            className={`px-2.5 py-1 rounded-lg ${
               teamResultFilter === null
-                ? 'bg-slate-800 text-white shadow-sm border border-slate-700'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-slate-800 border border-slate-700'
+                : 'bg-transparent'
             }`}
           >
-            Todos {teamMatchCounts ? `(${teamMatchCounts.all})` : ''}
-          </button>
+            <Text
+              className={`text-xs font-semibold ${
+                teamResultFilter === null ? 'text-white' : 'text-slate-400'
+              }`}
+            >
+              Todos {teamMatchCounts ? `(${teamMatchCounts.all})` : ''}
+            </Text>
+          </Pressable>
 
-          <button
-            onClick={() => onSelectTeamResultFilter('win')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+          <Pressable
+            onPress={() => onSelectTeamResultFilter('win')}
+            className={`px-2.5 py-1 rounded-lg flex-row items-center gap-1.5 ${
               teamResultFilter === 'win'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm font-bold'
-                : 'text-slate-400 hover:text-emerald-300'
+                ? 'bg-emerald-500/20 border border-emerald-500/40'
+                : 'bg-transparent'
             }`}
           >
-            <span className="w-4 h-4 rounded-full bg-emerald-500 text-white font-black text-[9px] flex items-center justify-center">
-              G
-            </span>
-            <span>Victorias {teamMatchCounts ? `(${teamMatchCounts.wins})` : ''}</span>
-          </button>
+            <View className="w-4 h-4 rounded-full bg-emerald-500 items-center justify-center">
+              <Text className="text-white font-black text-[9px]">G</Text>
+            </View>
+            <Text
+              className={`text-xs font-semibold ${
+                teamResultFilter === 'win' ? 'text-emerald-300' : 'text-slate-400'
+              }`}
+            >
+              Victorias {teamMatchCounts ? `(${teamMatchCounts.wins})` : ''}
+            </Text>
+          </Pressable>
 
-          <button
-            onClick={() => onSelectTeamResultFilter('draw')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+          <Pressable
+            onPress={() => onSelectTeamResultFilter('draw')}
+            className={`px-2.5 py-1 rounded-lg flex-row items-center gap-1.5 ${
               teamResultFilter === 'draw'
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm font-bold'
-                : 'text-slate-400 hover:text-amber-300'
+                ? 'bg-amber-500/20 border border-amber-500/40'
+                : 'bg-transparent'
             }`}
           >
-            <span className="w-4 h-4 rounded-full bg-amber-500 text-white font-black text-[9px] flex items-center justify-center">
-              E
-            </span>
-            <span>Empates {teamMatchCounts ? `(${teamMatchCounts.draws})` : ''}</span>
-          </button>
+            <View className="w-4 h-4 rounded-full bg-amber-500 items-center justify-center">
+              <Text className="text-white font-black text-[9px]">E</Text>
+            </View>
+            <Text
+              className={`text-xs font-semibold ${
+                teamResultFilter === 'draw' ? 'text-amber-300' : 'text-slate-400'
+              }`}
+            >
+              Empates {teamMatchCounts ? `(${teamMatchCounts.draws})` : ''}
+            </Text>
+          </Pressable>
 
-          <button
-            onClick={() => onSelectTeamResultFilter('loss')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+          <Pressable
+            onPress={() => onSelectTeamResultFilter('loss')}
+            className={`px-2.5 py-1 rounded-lg flex-row items-center gap-1.5 ${
               teamResultFilter === 'loss'
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 shadow-sm font-bold'
-                : 'text-slate-400 hover:text-rose-300'
+                ? 'bg-rose-500/20 border border-rose-500/40'
+                : 'bg-transparent'
             }`}
           >
-            <span className="w-4 h-4 rounded-full bg-rose-500 text-white font-black text-[9px] flex items-center justify-center">
-              L
-            </span>
-            <span>Derrotas {teamMatchCounts ? `(${teamMatchCounts.losses})` : ''}</span>
-          </button>
-        </div>
+            <View className="w-4 h-4 rounded-full bg-rose-500 items-center justify-center">
+              <Text className="text-white font-black text-[9px]">L</Text>
+            </View>
+            <Text
+              className={`text-xs font-semibold ${
+                teamResultFilter === 'loss' ? 'text-rose-300' : 'text-slate-400'
+              }`}
+            >
+              Derrotas {teamMatchCounts ? `(${teamMatchCounts.losses})` : ''}
+            </Text>
+          </Pressable>
+        </View>
       )}
 
       {/* Horizontal Pills Strip for Quick Jornada Navigation */}
-      <div
-        ref={scrollContainerRef}
-        className="flex items-center gap-1.5 overflow-x-auto py-1.5 no-scrollbar scroll-smooth"
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, paddingVertical: 4 }}
       >
-        <button
-          onClick={() => onSelectJornada(null)}
-          ref={selectedJornadaNumber === null ? activePillRef : null}
-          className={`px-3 py-1 rounded-lg text-xs whitespace-nowrap transition-all font-medium ${
+        <Pressable
+          onPress={() => onSelectJornada(null)}
+          className={`px-3 py-1.5 rounded-lg ${
             selectedJornadaNumber === null
-              ? 'bg-rose-500 text-white font-bold shadow-md shadow-rose-500/30'
-              : 'bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800/90'
+              ? 'bg-rose-500'
+              : 'bg-slate-900/80 border border-slate-800/90'
           }`}
         >
-          Todas
-        </button>
+          <Text
+            className={`text-xs ${
+              selectedJornadaNumber === null
+                ? 'text-white font-bold'
+                : 'text-slate-400 font-medium'
+            }`}
+          >
+            Todas
+          </Text>
+        </Pressable>
 
         {jornadas.map((j) => {
           const isSelected = selectedJornadaNumber === j.number;
           const isCurrent = j.number === currentJornadaNumber;
-
           return (
-            <button
+            <Pressable
               key={j.number}
-              ref={isSelected ? activePillRef : null}
-              onClick={() => onSelectJornada(j.number)}
-              title={`${j.label} (${j.dateRange})`}
-              className={`px-2.5 py-1 rounded-lg text-xs whitespace-nowrap transition-all flex items-center gap-1 font-medium ${
+              onPress={() => onSelectJornada(j.number)}
+              className={`px-2.5 py-1.5 rounded-lg flex-row items-center gap-1 ${
                 isSelected
-                  ? 'bg-rose-500 text-white font-bold shadow-md shadow-rose-500/30'
+                  ? 'bg-rose-500'
                   : isCurrent
-                  ? 'bg-slate-900/90 text-rose-300 border border-rose-500/50 hover:bg-slate-800'
-                  : 'bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800/90'
+                  ? 'bg-slate-900/90 border border-rose-500/50'
+                  : 'bg-slate-900/80 border border-slate-800/90'
               }`}
             >
-              <span>{j.shortLabel}</span>
+              <Text
+                className={`text-xs ${
+                  isSelected
+                    ? 'text-white font-bold'
+                    : isCurrent
+                    ? 'text-rose-300 font-semibold'
+                    : 'text-slate-400 font-medium'
+                }`}
+              >
+                {j.shortLabel}
+              </Text>
               {isCurrent && !isSelected && (
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                <View className="w-1.5 h-1.5 rounded-full bg-rose-400" />
               )}
-            </button>
+            </Pressable>
           );
         })}
-      </div>
-    </div>
+      </ScrollView>
+
+      {/* Team Picker Modal */}
+      <Modal
+        visible={teamPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTeamPickerOpen(false)}
+      >
+        <View className="flex-1 bg-black/80 items-center justify-center p-4">
+          <View className="w-full max-w-md max-h-[80%] bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden">
+            <View className="px-4 py-3 border-b border-slate-800 flex-row items-center justify-between bg-slate-950/60">
+              <Text className="text-sm font-bold text-white">Seleccionar equipo</Text>
+              <Pressable onPress={() => setTeamPickerOpen(false)} hitSlop={8}>
+                <X size={18} color="#94a3b8" />
+              </Pressable>
+            </View>
+            <FlatList
+              data={[{ id: '', displayName: 'Todos los equipos' } as Team, ...teams]}
+              keyExtractor={(item) => item.id || 'all'}
+              renderItem={({ item }) => {
+                const isSelected = (item.id || null) === selectedTeamId;
+                return (
+                  <Pressable
+                    onPress={() => {
+                      onSelectTeam(item.id || null);
+                      setTeamPickerOpen(false);
+                    }}
+                    className={`px-4 py-3 border-b border-slate-800/60 flex-row items-center justify-between ${
+                      isSelected ? 'bg-rose-500/15' : 'active:bg-slate-800'
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-semibold ${
+                        isSelected ? 'text-rose-300' : 'text-slate-200'
+                      }`}
+                    >
+                      {item.displayName}
+                    </Text>
+                    {isSelected && <Check size={15} color="#fb7185" />}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Jornada Picker Modal */}
+      <Modal
+        visible={jornadaPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setJornadaPickerOpen(false)}
+      >
+        <View className="flex-1 bg-black/80 items-center justify-center p-4">
+          <View className="w-full max-w-md max-h-[80%] bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden">
+            <View className="px-4 py-3 border-b border-slate-800 flex-row items-center justify-between bg-slate-950/60">
+              <Text className="text-sm font-bold text-white">Seleccionar jornada</Text>
+              <Pressable onPress={() => setJornadaPickerOpen(false)} hitSlop={8}>
+                <X size={18} color="#94a3b8" />
+              </Pressable>
+            </View>
+            <FlatList
+              data={[{ number: -1, label: 'Todas las jornadas', dateRange: 'Temporada completa' } as Jornada, ...jornadas]}
+              keyExtractor={(item) => String(item.number)}
+              renderItem={({ item }) => {
+                const value = item.number === -1 ? null : item.number;
+                const isSelected = value === selectedJornadaNumber;
+                const isCurrent = item.number === currentJornadaNumber;
+                return (
+                  <Pressable
+                    onPress={() => {
+                      onSelectJornada(value);
+                      setJornadaPickerOpen(false);
+                    }}
+                    className={`px-4 py-3 border-b border-slate-800/60 flex-row items-center justify-between ${
+                      isSelected ? 'bg-rose-500/15' : 'active:bg-slate-800'
+                    }`}
+                  >
+                    <View className="flex-row items-center gap-2">
+                      <Text
+                        className={`text-xs font-semibold ${
+                          isSelected ? 'text-rose-300' : 'text-slate-200'
+                        }`}
+                      >
+                        {item.label} — {item.dateRange}
+                      </Text>
+                      {isCurrent && (
+                        <View className="px-1.5 py-0.5 rounded bg-rose-500/20">
+                          <Text className="text-[10px] font-bold text-rose-300">Actual</Text>
+                        </View>
+                      )}
+                    </View>
+                    {isSelected && <Check size={15} color="#fb7185" />}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 };

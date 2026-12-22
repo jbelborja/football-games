@@ -1,7 +1,15 @@
+# Expo & build outputs
+.expo/
+dist/
+web-build/
+.env
+*.jks
+google-services.json
+GoogleService-Info.plist
+
+# Node dependencies
+node_modules/
+
+# IDE & OS files
 .idea/
-
-public
-
-node_modules
-
-dist
+.DS_Store

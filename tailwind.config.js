@@ -1,10 +1,10 @@
 /** @type {import('tailwindcss').Config} */
-export default {
+module.exports = {
+  presets: [require('@jbelborja/expo-kit/tailwind-preset')],
   content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
+    './App.{js,jsx,ts,tsx}',
+    './src/**/*.{js,jsx,ts,tsx}',
   ],
-  darkMode: 'class',
   theme: {
     extend: {
       colors: {
@@ -13,10 +13,10 @@ export default {
           dark: '#0b0e17',
           card: '#141a29',
           border: '#222b40',
-          hover: '#1b2336'
-        }
-      }
+          hover: '#1b2336',
+        },
+      },
     },
   },
   plugins: [],
-}
+};
